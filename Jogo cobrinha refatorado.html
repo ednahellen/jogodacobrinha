@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cobrinha no Jardim do Éden</title>
+<style>
+body{margin:0;background:#111827;color:#fff;font-family:Arial;display:flex;justify-content:center;align-items:center;min-height:100vh}
+.container{text-align:center}
+.info{display:flex;gap:20px;justify-content:center;margin:10px}
+canvas{background:#1f2937;border:3px solid #22c55e;border-radius:12px}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(8px)}50%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+button{padding:10px 20px;border:none;border-radius:8px;background:#22c55e;color:#fff;font-weight:bold;cursor:pointer;font-size:16px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🐍 Cobrinha no Jardim do Éden</h1>
+<div class="info">
+<div>🍎 <span id="score">0</span></div>
+<div>🏆 <span id="best">0</span></div>
+</div>
+
+<canvas id="game" width="500" height="500"></canvas>
+<div><button onclick="restartGame()">🔄 Reiniciar</button></div>
+<p>Use as setas para mover</p>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score");
+const bestEl=document.getElementById("best");
+
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+function playEatSound(){
+ const osc=audioCtx.createOscillator();
+ const gain=audioCtx.createGain();
+ osc.frequency.value=700;
+ osc.connect(gain);
+ gain.connect(audioCtx.destination);
+ gain.gain.value=0.1;
+ osc.start();
+ osc.stop(audioCtx.currentTime+0.1);
+}
+
+function playHitSound(){
+ const osc=audioCtx.createOscillator();
+ const gain=audioCtx.createGain();
+ osc.frequency.value=150;
+ osc.connect(gain);
+ gain.connect(audioCtx.destination);
+ gain.gain.value=0.15;
+ osc.start();
+ osc.stop(audioCtx.currentTime+0.3);
+}
+
+const grid=25;
+const size=20;
+
+let snake,dx,dy,score,food;
+let particles=[];
+let texts=[];
+let trees=[];
+let speed=200;
+let loop=null;
+
+const adam={x:5,y:18};
+const eve={x:20,y:6};
+
+let best=parseInt(localStorage.getItem("snake-best")||0);
+bestEl.textContent=best;
+
+function initGame(){
+ snake=[{x:10,y:10}];
+ dx=1; dy=0;
+ score=0;
+ scoreEl.textContent=0;
+ particles=[];
+ texts=[];
+ trees=[{x:8,y:8},{x:18,y:15}];
+ spawnFood();
+}
+
+function spawnFood(){
+ food={x:Math.floor(Math.random()*grid),y:Math.floor(Math.random()*grid)};
+}
+
+function restartGame(){
+ clearInterval(loop);
+ speed=200;
+ initGame();
+ startLoop();
+}
+
+function startLoop(){
+ clearInterval(loop);
+ loop=setInterval(()=>{update();draw();},speed);
+}
+
+function drawApple(){
+ const x=food.x*size+size/2;
+ const y=food.y*size+size/2;
+ ctx.beginPath();
+ ctx.arc(x,y,7,0,Math.PI*2);
+ ctx.fillStyle="#ef4444";
+ ctx.fill();
+}
+
+function drawTrees(){
+ trees.forEach(tree=>{
+  const px=tree.x*size;
+  const py=tree.y*size;
+
+  ctx.fillStyle="#6b4423";
+  ctx.fillRect(px+7,py+10,6,12);
+
+  ctx.beginPath();
+  ctx.arc(px+10,py+8,10,0,Math.PI*2);
+  ctx.fillStyle="#22c55e";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(px+12,py+6,3,0,Math.PI*2);
+  ctx.fillStyle="red";
+  ctx.fill();
+ });
+}
+
+function drawAdam(){
+ ctx.font="22px Arial";
+ ctx.fillText("👨",adam.x*size,adam.y*size+18);
+}
+
+function drawEve(){
+ ctx.font="22px Arial";
+ ctx.fillText("👩",eve.x*size,eve.y*size+18);
+}
+
+function drawSnake(){
+ snake.forEach((s,i)=>{
+  ctx.beginPath();
+  ctx.arc(s.x*size+10,s.y*size+10,i===0?9:8,0,Math.PI*2);
+  ctx.fillStyle=i===0?"#22c55e":"#4ade80";
+  ctx.fill();
+ });
+}
+
+function drawEffects(){
+ texts.forEach(t=>{
+  ctx.fillStyle="gold";
+  ctx.font="bold 20px Arial";
+  ctx.fillText(t.text,t.x,t.y);
+  t.y--; t.life--;
+ });
+ texts=texts.filter(t=>t.life>0);
+}
+
+function draw(){
+ ctx.clearRect(0,0,500,500);
+ drawApple();
+ drawTrees();
+ drawAdam();
+ drawEve();
+ drawSnake();
+ drawEffects();
+}
+
+function collision(){
+ playHitSound();
+ canvas.classList.add("shake");
+ setTimeout(()=>canvas.classList.remove("shake"),300);
+}
+
+function update(){
+ const head={x:snake[0].x+dx,y:snake[0].y+dy};
+
+ if(head.x<0||head.y<0||head.x>=grid||head.y>=grid){
+   collision(); clearInterval(loop); return;
+ }
+
+ for(const tree of trees){
+   if(head.x===tree.x && head.y===tree.y){
+      collision(); clearInterval(loop); return;
+   }
+ }
+
+ if(head.x===adam.x && head.y===adam.y){
+   collision(); clearInterval(loop); return;
+ }
+
+ if(head.x===eve.x && head.y===eve.y){
+   collision(); clearInterval(loop); return;
+ }
+
+ if(snake.some(p=>p.x===head.x&&p.y===head.y)){
+   collision(); clearInterval(loop); return;
+ }
+
+ snake.unshift(head);
+
+ if(head.x===food.x&&head.y===food.y){
+   playEatSound();
+   score++;
+   scoreEl.textContent=score;
+   texts.push({text:"+1",x:food.x*size,y:food.y*size,life:40});
+
+   if(score>best){
+      best=score;
+      bestEl.textContent=best;
+      localStorage.setItem("snake-best",best);
+   }
+
+   spawnFood();
+ }else{
+   snake.pop();
+ }
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowUp"&&dy!==1){dx=0;dy=-1;}
+ if(e.key==="ArrowDown"&&dy!==-1){dx=0;dy=1;}
+ if(e.key==="ArrowLeft"&&dx!==1){dx=-1;dy=0;}
+ if(e.key==="ArrowRight"&&dx!==-1){dx=1;dy=0;}
+});
+
+initGame();
+draw();
+startLoop();
+</script>
+</body>
+</html>
